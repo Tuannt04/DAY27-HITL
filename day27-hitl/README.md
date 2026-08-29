@@ -14,12 +14,11 @@ Workflow có thể tự động thực hiện action khi confidence đủ cao, h
     ├── REFLECTIONS.md
     ├── requirements.txt
     ├── .gitignore
-    └── src/
-        ├── app.py            # Giao diện Streamlit để Approve / Reject / Edit
-        ├── graph.py          # LangGraph workflow và các node xử lý
-        ├── models.py         # AuditEntry và xử lý audit log
-        ├── test_graph.py     # Các test tự động
-        └── audit_log.json    # Lưu lịch sử audit
+    ├── app.py            # Giao diện Streamlit để Approve / Reject / Edit
+    ├── graph.py          # LangGraph workflow và các node xử lý
+    ├── models.py         # AuditEntry và xử lý audit log
+    ├── test_graph.py     # Các test tự động
+    └── audit_log.json    # Lưu lịch sử audit
 
 ## 1. Cài dependency
 
@@ -41,7 +40,7 @@ Sau đó cài thư viện:
 
 Có thể chạy trực tiếp workflow mà không cần Streamlit:
 
-    python src/graph.py
+    python graph.py
 
 Script sẽ:
 
@@ -56,7 +55,7 @@ Script sẽ:
 
 Chạy:
 
-    streamlit run src/app.py
+    streamlit run app.py
 
 Sau đó mở:
 
@@ -157,7 +156,7 @@ Sau đó quyết định cũng được ghi vào audit log.
 
 Audit log nằm tại:
 
-    src/audit_log.json
+    audit_log.json
 
 Mỗi lần có quyết định mới, project sẽ thêm một `AuditEntry` mới vào log.
 
@@ -183,7 +182,6 @@ Audit log được thiết kế theo hướng **append-only**, tức là khi ghi
 
 Từ thư mục `HITL/`:
 
-    cd src
     python -m unittest test_graph -v
 
 Có tổng cộng 10 test, tập trung vào các trường hợp chính của workflow:
@@ -199,13 +197,13 @@ Có tổng cộng 10 test, tập trung vào các trường hợp chính của wo
 
 Test sử dụng file audit log tạm nên không ảnh hưởng đến:
 
-    src/audit_log.json
+    audit_log.json
 
 ## 9. Chạy nhanh
 
 Nếu đã cài dependency thì chỉ cần:
 
-    streamlit run src/app.py
+    streamlit run app.py
 
 Sau đó mở:
 
