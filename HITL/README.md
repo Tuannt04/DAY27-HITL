@@ -1,114 +1,231 @@
 # Churn Risk — Human-in-the-Loop Workflow
 
-LangGraph workflow đánh giá churn risk khách hàng, kết hợp agent reasoning, confidence
-routing, hard policy rules, human approval qua Streamlit và audit logging.
+**Họ và tên:** Nguyễn Thừa Tuân  
+**Mã sinh viên:** 2A202601330
+
+Project xây dựng một workflow đánh giá **churn risk** của khách hàng bằng LangGraph, có kết hợp agent reasoning, confidence score, hard policy rule và cơ chế **Human-in-the-Loop (HITL)**.
+
+Workflow có thể tự động thực hiện action khi confidence đủ cao, hoặc dừng lại để con người kiểm tra và quyết định **Approve / Reject / Edit**. Toàn bộ quyết định đều được lưu vào audit log để theo dõi lịch sử.
 
 ## Cấu trúc project
 
-```
-HITL/
-├── README.md
-├── REFLECTIONS.md
-├── requirements.txt
-├── .gitignore
-└── src/
-    ├── app.py           # Streamlit approval interface (Approve/Reject/Edit)
-    ├── graph.py         # GraphState, evaluate_customer, route_action, execute_*, compile graph
-    ├── models.py        # AuditEntry (Pydantic) + đọc/ghi audit_log.json (append-only)
-    ├── test_graph.py    # Test tự động
-    └── audit_log.json   # Audit trail (append-only)
-```
+    HITL/
+    ├── README.md
+    ├── REFLECTIONS.md
+    ├── requirements.txt
+    ├── .gitignore
+    └── src/
+        ├── app.py            # Giao diện Streamlit để Approve / Reject / Edit
+        ├── graph.py          # LangGraph workflow và các node xử lý
+        ├── models.py         # AuditEntry và xử lý audit log
+        ├── test_graph.py     # Các test tự động
+        └── audit_log.json    # Lưu lịch sử audit
 
 ## 1. Cài dependency
 
-Yêu cầu Python 3.10+. Chạy từ thư mục `HITL/`:
+Yêu cầu Python 3.10 trở lên.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
+Chạy từ thư mục `HITL/`:
 
-## 2. Chạy LangGraph workflow (không cần UI)
+    python -m venv .venv
 
-```bash
-python src/graph.py
-```
+Windows:
 
-Script này build graph, invoke với một khách hàng mẫu, rồi in ra `proposed_action`,
-`confidence_score`, `reasoning`, và cho biết graph đã auto-execute hay đang **paused** chờ
-human review.
+    .venv\Scripts\Activate.ps1
+
+Sau đó cài thư viện:
+
+    pip install -r requirements.txt
+
+## 2. Chạy workflow
+
+Có thể chạy trực tiếp workflow mà không cần Streamlit:
+
+    python src/graph.py
+
+Script sẽ:
+
+- Build LangGraph workflow.
+- Chạy thử với một khách hàng mẫu.
+- In ra `proposed_action`.
+- In `confidence_score`.
+- In reasoning của agent.
+- Cho biết action được tự động thực hiện hay workflow bị pause để chờ human review.
 
 ## 3. Chạy Streamlit UI
 
-```bash
-pip install -r requirements.txt
-streamlit run src/app.py
-```
+Chạy:
 
-Mở `http://localhost:8501`, chọn khách hàng ở sidebar, bấm **Run agent evaluation**.
+    streamlit run src/app.py
 
-## 4. Confidence threshold đang dùng
+Sau đó mở:
 
-`CONFIDENCE_THRESHOLD = 0.85` (định nghĩa ở đầu [`src/graph.py`](src/graph.py)).
+    http://localhost:8501
 
-- `confidence_score >= 0.85` → auto-execute.
-- `confidence_score < 0.85` → escalate, bắt buộc human review.
+Trong giao diện:
+
+1. Chọn khách hàng ở sidebar.
+2. Bấm **Run agent evaluation**.
+3. Xem action mà agent đề xuất.
+4. Nếu cần human review thì chọn **Approve**, **Reject** hoặc **Edit**.
+
+## 4. Confidence threshold
+
+Project đang sử dụng:
+
+    CONFIDENCE_THRESHOLD = 0.85
+
+Logic:
+
+    confidence >= 0.85
+            ↓
+       Auto-execute
+
+    confidence < 0.85
+            ↓
+       Human review
+
+Tuy nhiên confidence không phải điều kiện duy nhất để quyết định action.
 
 ## 5. Hard policy rule
 
-`route_action()` trong [`src/graph.py`](src/graph.py) kiểm tra policy **trước** khi xét
-confidence:
+Trong `route_action()` có một rule được kiểm tra **trước confidence**.
 
-> `proposed_action == "increase_credit_limit"` → luôn route sang human review
-> (`execute_high_risk_action`), **bất kể confidence cao đến đâu** (kể cả 0.99).
+Nếu:
 
-Đây là Policy Override — hard rule luôn thắng confidence của agent, để một model tự tin sai
-không thể tự ý tăng hạn mức tín dụng.
+    proposed_action == "increase_credit_limit"
 
-## 6. Cách Approve, Reject, Edit
+thì workflow **luôn yêu cầu human review**, kể cả khi agent có confidence rất cao, ví dụ `0.99`.
 
-Khi graph dừng trước `execute_high_risk_action` (đang chờ review), Streamlit UI hiện Action
-Card (`customer_id`, `proposed_action`, `confidence`, `reasoning`) cùng 3 nút:
+Đây là **Policy Override**.
 
-- **Approve** → `graph.update_state(config, {"human_decision": "approve"})` rồi
-  `graph.invoke(None, config)` để resume; action được thực thi với giá trị agent đề xuất.
-- **Reject** → tương tự với `"human_decision": "reject"`; action bị abort, không thực thi.
-- **Edit** → nhập số tiền mới ở ô "Edited amount" rồi bấm **Edit & Approve** →
-  `human_decision="edit"` kèm `edited_amount`; action được thực thi với giá trị đã sửa thay vì
-  giá trị agent đề xuất ban đầu.
+Tức là hard policy rule luôn thắng confidence của agent.
 
-Mỗi lần resume, node `execute_high_risk_action` đọc `state["human_decision"]` để quyết định
-execute hay abort, rồi ghi một `AuditEntry` mới.
+Mục đích là không cho agent tự ý thực hiện những action có rủi ro cao chỉ vì model đang có confidence cao.
 
-## 7. Audit log lưu ở đâu
+## 6. Approve / Reject / Edit
 
-Tại [`src/audit_log.json`](src/audit_log.json). Mỗi quyết định (auto-approve, approve,
-reject, edit) được `append_audit_entry()` (trong `src/models.py`) đọc file hiện có, nối thêm
-entry mới, rồi ghi lại toàn bộ danh sách — **không bao giờ ghi đè** lịch sử cũ. Mỗi entry gồm:
-`timestamp`, `agent_id`, `action`, `confidence`, `reviewer_id`, `decision`.
+Khi workflow cần human review, Streamlit sẽ hiển thị Action Card gồm:
 
-## Ví dụ chạy nhanh
+- `customer_id`
+- `proposed_action`
+- `confidence`
+- `reasoning`
 
-```bash
-pip install -r requirements.txt
-streamlit run src/app.py
-```
+Có 3 lựa chọn:
 
-## Kiểm tra tự động
+### Approve
 
-```bash
-cd src
-python -m unittest test_graph -v
-```
+Bấm **Approve**.
 
-10 test bám theo checklist "Kiểm tra kết quả" của lab: state không mất khi interrupt, hard
-rule thắng confidence cao, auto-execute, escalation khi confidence thấp, cả 3 luồng
-Approve/Reject/Edit, và audit log không bị ghi đè qua nhiều lần ghi. Test dùng file audit log
-tạm, không đụng vào `audit_log.json` thật.
+Workflow cập nhật:
 
-## Lưu ý bảo mật
+    human_decision = "approve"
 
-Project không dùng API key, token hay credential nào (agent reasoning là mock, không gọi LLM
-thật). `.gitignore` loại trừ `.venv/`, `__pycache__/`, và mọi file `.env`/`*.key`/`*.pem` để
-tránh commit nhầm secret trong tương lai nếu project được mở rộng để gọi LLM thật.
+Sau đó resume graph.
+
+Action sẽ được thực hiện đúng theo giá trị agent đề xuất.
+
+### Reject
+
+Bấm **Reject**.
+
+Workflow cập nhật:
+
+    human_decision = "reject"
+
+Sau đó resume graph.
+
+Action sẽ bị từ chối và **không được thực hiện**.
+
+### Edit
+
+Nhập số tiền mới vào **Edited amount**, sau đó bấm **Edit & Approve**.
+
+Workflow sử dụng:
+
+    human_decision = "edit"
+    edited_amount = ...
+
+Action sau đó được thực hiện với giá trị mới do người dùng chỉnh sửa thay vì giá trị ban đầu của agent.
+
+Mỗi lần workflow resume, node `execute_high_risk_action` sẽ đọc `human_decision` để quyết định thực hiện hay abort action.
+
+Sau đó quyết định cũng được ghi vào audit log.
+
+## 7. Audit log
+
+Audit log nằm tại:
+
+    src/audit_log.json
+
+Mỗi lần có quyết định mới, project sẽ thêm một `AuditEntry` mới vào log.
+
+Các trường chính gồm:
+
+- `timestamp`
+- `agent_id`
+- `action`
+- `confidence`
+- `reviewer_id`
+- `decision`
+
+Các trường hợp được ghi log gồm:
+
+- Auto-approve
+- Approve
+- Reject
+- Edit
+
+Audit log được thiết kế theo hướng **append-only**, tức là khi ghi thêm entry mới thì lịch sử cũ không bị xóa.
+
+## 8. Chạy test
+
+Từ thư mục `HITL/`:
+
+    cd src
+    python -m unittest test_graph -v
+
+Có tổng cộng 10 test, tập trung vào các trường hợp chính của workflow:
+
+- State không bị mất khi interrupt.
+- Hard policy rule luôn thắng confidence cao.
+- Auto-execute khi confidence đủ cao.
+- Escalation khi confidence thấp.
+- Approve.
+- Reject.
+- Edit.
+- Audit log không bị ghi đè khi ghi nhiều lần.
+
+Test sử dụng file audit log tạm nên không ảnh hưởng đến:
+
+    src/audit_log.json
+
+## 9. Chạy nhanh
+
+Nếu đã cài dependency thì chỉ cần:
+
+    streamlit run src/app.py
+
+Sau đó mở:
+
+    http://localhost:8501
+
+## 10. Lưu ý bảo mật
+
+Project hiện tại **không sử dụng API key, token hoặc credential**.
+
+Phần agent reasoning đang được mock nên chưa gọi LLM thật.
+
+File `.gitignore` đã loại trừ:
+
+    .venv/
+    venv/
+    __pycache__/
+    *.pyc
+    .env
+    .env.*
+    *.key
+    *.pem
+
+Mục đích là tránh commit nhầm environment hoặc secret nếu project sau này được mở rộng để sử dụng LLM thật.
