@@ -1,0 +1,11 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+.env
+.env.*
+*.key
+*.pem
+
+Huong dan Project.docx
